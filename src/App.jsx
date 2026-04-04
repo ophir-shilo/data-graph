@@ -18,6 +18,7 @@ const mockFetchPipelineData = () => {
         nodes: [
           { id: "1", title: "source1", group: "sources", duration: 100, status: "success", logs: "Connecting to database...\nConnection established.\nExtracting 1.2M rows." },
           { id: "2", title: "extract1", group: "extracts", duration: 80, status: "success", logs: "Parsing JSON payloads...\nValidating schema...\nSchema valid." },
+          { id: "21", title: "extract2", group: "extracts", duration: 80, status: "success", logs: "Parsing JSON payloads...\nValidating schema...\nSchema valid." },
           { id: "3", title: "process1", group: "processes", duration: 120, status: "success", logs: "Running transformations...\nApplying ML models...\nCompleted." },
           { id: "4", title: "process2", group: "processes", duration: 105, status: "success", logs: "Aggregating metrics...\nGrouping by user_id...\nDone." },
           { id: "5", title: "dist1", group: "distributions", duration: 20, status: "success", logs: "Pushing to S3 bucket...\nSuccess." },
@@ -32,6 +33,7 @@ const mockFetchPipelineData = () => {
         ],
         edges: [
           { source: "1", target: "2", duration: 30 },
+          { source: "1", target: "21", duration: 30 },
           { source: "2", target: "3", duration: 40 },
           { source: "2", target: "4", duration: 140 },
           { source: "3", target: "5", duration: 20 },
@@ -114,7 +116,6 @@ export default function App() {
         id: `e${edge.source}-${edge.target}`,
         source: edge.source,
         target: edge.target,
-        type: 'smoothstep', // Dagre works beautifully with smoothstep
         label: `${edge.duration} ms`,
         labelBgPadding: [6, 10],
         labelBgBorderRadius: 20,
