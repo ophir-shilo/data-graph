@@ -7,7 +7,6 @@ import ReactFlow, {
   useEdgesState
 } from 'react-flow-renderer';
 import PipelineNode from './PipelineNode';
-import GroupHeaderNode from './GroupHeaderNode';
 
 // --- MOCK API SERVICE ---
 const mockFetchPipelineData = () => {
@@ -41,10 +40,8 @@ export default function App() {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(true);
 
-  // Register both custom nodes
   const nodeTypes = useMemo(() => ({ 
-    pipelineNode: PipelineNode,
-    groupHeader: GroupHeaderNode
+    pipelineNode: PipelineNode 
   }), []);
 
   useEffect(() => {
@@ -52,40 +49,72 @@ export default function App() {
       setLoading(true);
       const data = await mockFetchPipelineData();
 
-      const uniqueGroups = [...new Set(data.nodes.map(n => n.group))];
-      const columnSpacing = 320; // Increased spacing for wider modern cards
-      const rowSpacing = 140;
-      
-      const groupXPositions = {};
       const generatedNodes = [];
+      const uniqueGroups = [...new Set(data.nodes.map(n => n.group))];
+      
+      const columnSpacing = 360; 
+      const rowSpacing = 160; 
+      const groupWidth = 280;
+      
+      // Calculate max rows per group to set background heights
+      const groupCounts = {};
+      data.nodes.forEach(n => {
+        groupCounts[n.group] = (groupCounts[n.group] || 0) + 1;
+      });
+      const maxNodesInAnyGroup = Math.max(...Object.values(groupCounts));
+      const groupHeight = Math.max(400, (maxNodesInAnyGroup * rowSpacing) + 60);
 
-      // 1. Create Header Nodes
+      // 1. Create Group Background Nodes (The Swimlanes)
       uniqueGroups.forEach((group, index) => {
-        const xPos = index * columnSpacing;
-        groupXPositions[group] = xPos;
-        
         generatedNodes.push({
-          id: `header-${group}`,
-          type: 'groupHeader',
-          position: { x: xPos, y: 0 },
-          data: { label: group },
-          draggable: false,   // Lock headers in place
+          id: `group-${group}`,
+          type: 'default',
+          position: { x: index * columnSpacing, y: 0 },
+          style: {
+            width: groupWidth,
+            height: groupHeight,
+            backgroundColor: 'rgba(241, 245, 249, 0.4)', // Very light slate
+            border: '2px dashed #cbd5e1',
+            borderRadius: '16px',
+            zIndex: -1 // Keep behind child nodes
+          },
+          data: { 
+            // The label serves as the group header
+            label: (
+              <div style={{
+                fontSize: '14px',
+                fontWeight: '700',
+                color: '#64748b',
+                textTransform: 'uppercase',
+                letterSpacing: '0.1em',
+                paddingTop: '16px',
+                textAlign: 'center'
+              }}>
+                {group}
+              </div>
+            ) 
+          },
+          draggable: false,
           selectable: false,
         });
       });
 
-      // 2. Create Pipeline Nodes
+      // 2. Create Child Components
       const yOffsets = {};
       data.nodes.forEach((node) => {
-        const xPos = groupXPositions[node.group];
-        // Start nodes at y=80 (below the header)
-        const yPos = 80 + ((yOffsets[node.group] || 0) * rowSpacing);
+        const currentOffset = yOffsets[node.group] || 0;
         
-        yOffsets[node.group] = (yOffsets[node.group] || 0) + 1;
+        // Position is relative to the parent group now
+        const xPos = 20; // 20px padding from left side of group
+        const yPos = 80 + (currentOffset * rowSpacing); 
+        
+        yOffsets[node.group] = currentOffset + 1;
 
         generatedNodes.push({
           id: node.id,
           type: 'pipelineNode',
+          parentNode: `group-${node.group}`, // Attach to group
+          extent: 'parent',                  // Confine to group bounds
           position: { x: xPos, y: yPos },
           data: {
             title: node.title,
@@ -95,21 +124,29 @@ export default function App() {
         });
       });
 
-      // 3. Format Edges
+      // 3. Format Animated Edges
       const formattedEdges = data.edges.map((edge) => ({
         id: `e${edge.source}-${edge.target}`,
         source: edge.source,
         target: edge.target,
-        // REMOVED: type: 'smoothstep' 
-        // By leaving type undefined, it defaults to a Bezier curve which naturally separates overlapping paths
+        // Removed smoothstep to allow default sweeping Bezier curves
         label: `${edge.duration} ms`,
         labelBgPadding: [8, 4],
         labelBgBorderRadius: 6,
-        labelBgStyle: { fill: '#ffffff', fillOpacity: 0.9 }, // Increased opacity to hide lines behind text better
-        labelStyle: { fill: '#64748b', fontWeight: 600, fontSize: 11, fontFamily: 'sans-serif' },
-        style: { stroke: '#cbd5e1', strokeWidth: 2 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#cbd5e1' },
-        animated: true,
+        labelBgStyle: { fill: '#ffffff', fillOpacity: 0.9 },
+        labelStyle: { fill: '#475569', fontWeight: 600, fontSize: 12 },
+        style: { 
+          stroke: '#94a3b8', 
+          strokeWidth: 3, // Thicker lines
+          opacity: 0.7 
+        },
+        markerEnd: { 
+          type: MarkerType.ArrowClosed, 
+          color: '#94a3b8',
+          width: 20, // Slightly larger arrows
+          height: 20
+        },
+        animated: true, // Animates dashed lines to show data flow
       }));
 
       setNodes(generatedNodes);
@@ -121,11 +158,15 @@ export default function App() {
   }, [setNodes, setEdges]);
 
   if (loading) {
-    return <div style={{ padding: '20px', fontFamily: 'sans-serif', color: '#64748b' }}>Loading Pipeline Map...</div>;
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', fontFamily: 'sans-serif', color: '#64748b' }}>
+        Building Pipeline View...
+      </div>
+    );
   }
 
   return (
-    <div style={{ width: '100%', height: '100%', background: '#fafaf9' }}>
+    <div style={{ width: '100%', height: '100vh', background: '#fcfcfc' }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -133,10 +174,11 @@ export default function App() {
         onEdgesChange={onEdgesChange}
         nodeTypes={nodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.15 }}
+        fitViewOptions={{ padding: 0.2 }}
+        defaultZoom={0.8}
       >
-        {/* Switched to a subtle dotted background */}
-        <Background color="#cbd5e1" variant="dots" gap={20} size={1} />
+        {/* Subtle dot background grid */}
+        <Background variant="dots" gap={24} size={2} color="#cbd5e1" />
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>
