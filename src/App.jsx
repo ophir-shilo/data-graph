@@ -7,8 +7,10 @@ import ReactFlow, {
   useNodesState,
   useEdgesState
 } from 'react-flow-renderer';
+import dagre from 'dagre';
 import PipelineNode from './PipelineNode';
 
+// --- MOCK API SERVICE ---
 const mockFetchPipelineData = () => {
   return new Promise((resolve) => {
     setTimeout(() => {
@@ -20,6 +22,12 @@ const mockFetchPipelineData = () => {
           { id: "4", title: "process2", group: "processes", duration: 105, status: "success", logs: "Aggregating metrics...\nGrouping by user_id...\nDone." },
           { id: "5", title: "dist1", group: "distributions", duration: 20, status: "success", logs: "Pushing to S3 bucket...\nSuccess." },
           { id: "6", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
+          { id: "61", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
+          { id: "62", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
+          { id: "63", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
+          { id: "64", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
+          { id: "65", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
+          { id: "66", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
           { id: "7", title: "dist3", group: "distributions", duration: 20, status: "failure", logs: "Attempting to push to API...\nERROR: 503 Service Unavailable.\nRetrying (1/3)...\nFailed." }
         ],
         edges: [
@@ -28,6 +36,13 @@ const mockFetchPipelineData = () => {
           { source: "2", target: "4", duration: 140 },
           { source: "3", target: "5", duration: 20 },
           { source: "4", target: "6", duration: 40 },
+          { source: "4", target: "6", duration: 40 },
+          { source: "4", target: "61", duration: 40 },
+          { source: "4", target: "62", duration: 40 },
+          { source: "4", target: "63", duration: 40 },
+          { source: "4", target: "64", duration: 40 },
+          { source: "4", target: "65", duration: 40 },
+          { source: "4", target: "66", duration: 40 },
           { source: "4", target: "7", duration: 10 }
         ]
       });
@@ -35,12 +50,48 @@ const mockFetchPipelineData = () => {
   });
 };
 
+// --- DAGRE LAYOUT CALCULATOR ---
+const dagreGraph = new dagre.graphlib.Graph();
+dagreGraph.setDefaultEdgeLabel(() => ({}));
+
+const nodeWidth = 260;  // Slightly wider than our CSS width to account for padding
+const nodeHeight = 140; // Approximate height of the node card
+
+const getLayoutedElements = (nodes, edges, direction = 'LR') => {
+  // ranksep: horizontal space between columns
+  // nodesep: vertical space between nodes in a column
+  dagreGraph.setGraph({ rankdir: direction, ranksep: 180, nodesep: 60 });
+
+  nodes.forEach((node) => {
+    dagreGraph.setNode(node.id, { width: nodeWidth, height: nodeHeight });
+  });
+
+  edges.forEach((edge) => {
+    dagreGraph.setEdge(edge.source, edge.target);
+  });
+
+  // Calculate the layout mathematically
+  dagre.layout(dagreGraph);
+
+  nodes.forEach((node) => {
+    const nodeWithPosition = dagreGraph.node(node.id);
+    
+    // Shift dagre's center anchor to React Flow's top-left anchor
+    node.position = {
+      x: nodeWithPosition.x - nodeWidth / 2,
+      y: nodeWithPosition.y - nodeHeight / 2,
+    };
+
+    return node;
+  });
+
+  return { nodes, edges };
+};
+
 export default function App() {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(true);
-  
-  // Tooltip State
   const [tooltip, setTooltip] = useState({ show: false, data: null, x: 0, y: 0 });
 
   const nodeTypes = useMemo(() => ({ pipelineNode: PipelineNode }), []);
@@ -50,66 +101,20 @@ export default function App() {
       setLoading(true);
       const data = await mockFetchPipelineData();
 
-      const generatedNodes = [];
-      const uniqueGroups = [...new Set(data.nodes.map(n => n.group))];
-      
-      const columnSpacing = 380; 
-      const rowSpacing = 160; 
-      const groupWidth = 300;
-      
-      const groupCounts = {};
-      data.nodes.forEach(n => { groupCounts[n.group] = (groupCounts[n.group] || 0) + 1; });
-      const maxNodesInAnyGroup = Math.max(...Object.values(groupCounts));
-      const groupHeight = Math.max(400, (maxNodesInAnyGroup * rowSpacing) + 60);
+      // 1. Map Raw Nodes (Without position data yet)
+      const mappedNodes = data.nodes.map((node) => ({
+        id: node.id,
+        type: 'pipelineNode',
+        data: { ...node },
+        position: { x: 0, y: 0 } // Temp position, Dagre will overwrite this
+      }));
 
-      uniqueGroups.forEach((group, index) => {
-        generatedNodes.push({
-          id: `group-${group}`,
-          type: 'default',
-          position: { x: index * columnSpacing, y: 0 },
-          style: {
-            width: groupWidth,
-            height: groupHeight,
-            backgroundColor: 'rgba(15, 23, 42, 0.4)',
-            border: '1px solid rgba(56, 189, 248, 0.1)',
-            borderRadius: '24px',
-            zIndex: -1 
-          },
-          data: { 
-            label: (
-              <div style={{
-                fontSize: '14px', fontWeight: '800', color: '#38bdf8',
-                textTransform: 'uppercase', letterSpacing: '0.2em', paddingTop: '20px', textAlign: 'center'
-              }}>
-                {group}
-              </div>
-            ) 
-          },
-          draggable: false, selectable: false,
-        });
-      });
-
-      const yOffsets = {};
-      data.nodes.forEach((node) => {
-        const currentOffset = yOffsets[node.group] || 0;
-        const xPos = 30; 
-        const yPos = 90 + (currentOffset * rowSpacing); 
-        yOffsets[node.group] = currentOffset + 1;
-
-        generatedNodes.push({
-          id: node.id,
-          type: 'pipelineNode',
-          parentNode: `group-${node.group}`, 
-          extent: 'parent',
-          position: { x: xPos, y: yPos },
-          data: { ...node } 
-        });
-      });
-
-      const formattedEdges = data.edges.map((edge) => ({
+      // 2. Map Edges
+      const mappedEdges = data.edges.map((edge) => ({
         id: `e${edge.source}-${edge.target}`,
         source: edge.source,
         target: edge.target,
+        type: 'smoothstep', // Dagre works beautifully with smoothstep
         label: `${edge.duration} ms`,
         labelBgPadding: [6, 10],
         labelBgBorderRadius: 20,
@@ -120,8 +125,14 @@ export default function App() {
         animated: true, 
       }));
 
-      setNodes(generatedNodes);
-      setEdges(formattedEdges);
+      // 3. Apply Dagre Auto-Layout
+      const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(
+        mappedNodes,
+        mappedEdges
+      );
+
+      setNodes(layoutedNodes);
+      setEdges(layoutedEdges);
       setLoading(false);
     };
 
@@ -131,22 +142,13 @@ export default function App() {
   // --- TOOLTIP EVENT HANDLERS ---
   const onNodeMouseEnter = useCallback((event, node) => {
     if (node.type === 'pipelineNode') {
-      setTooltip({
-        show: true,
-        data: node.data,
-        x: event.clientX + 15, // Offset so the cursor doesn't cover the tooltip
-        y: event.clientY + 15
-      });
+      setTooltip({ show: true, data: node.data, x: event.clientX + 15, y: event.clientY + 15 });
     }
   }, []);
 
   const onNodeMouseMove = useCallback((event, node) => {
     if (node.type === 'pipelineNode') {
-      setTooltip((prev) => ({
-        ...prev,
-        x: event.clientX + 15,
-        y: event.clientY + 15
-      }));
+      setTooltip((prev) => ({ ...prev, x: event.clientX + 15, y: event.clientY + 15 }));
     }
   }, []);
 
@@ -161,7 +163,6 @@ export default function App() {
   return (
     <div style={{ width: '100%', height: '100vh', background: '#020617', position: 'relative', overflow: 'hidden' }}>
       
-      {/* HEADER */}
       <div style={{ position: 'absolute', top: 20, left: 20, zIndex: 10, color: '#fff', fontFamily: 'sans-serif', pointerEvents: 'none' }}>
         <h1 style={{ margin: 0, fontSize: '24px', fontWeight: '800', letterSpacing: '1px' }}>Pipeline <span style={{ color: '#38bdf8' }}>Telemetry</span></h1>
         <p style={{ margin: 0, color: '#64748b', fontSize: '14px', marginTop: '4px' }}>Hover over nodes for real-time logs</p>
@@ -172,7 +173,6 @@ export default function App() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        // Attach Tooltip Events
         onNodeMouseEnter={onNodeMouseEnter}
         onNodeMouseMove={onNodeMouseMove}
         onNodeMouseLeave={onNodeMouseLeave}
@@ -186,7 +186,6 @@ export default function App() {
         <MiniMap 
           style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '12px' }}
           nodeColor={(n) => {
-            if (n.type === 'default') return '#1e293b';
             if (n.data?.status === 'failure') return '#ef4444';
             return '#10b981';
           }}
@@ -201,7 +200,7 @@ export default function App() {
           top: tooltip.y,
           left: tooltip.x,
           zIndex: 1000,
-          pointerEvents: 'none', // Crucial: prevents the tooltip from stealing hover events from the node
+          pointerEvents: 'none',
           width: '320px',
           background: 'rgba(15, 23, 42, 0.85)',
           backdropFilter: 'blur(16px)',
@@ -240,7 +239,7 @@ export default function App() {
               padding: '10px',
               borderRadius: '6px',
               border: '1px solid #1e293b',
-              color: tooltip.data.status === 'failure' ? '#fca5a5' : '#a3e635', // Red logs for failure, Green for success
+              color: tooltip.data.status === 'failure' ? '#fca5a5' : '#a3e635',
               fontSize: '11px',
               whiteSpace: 'pre-wrap',
               fontFamily: 'monospace',
