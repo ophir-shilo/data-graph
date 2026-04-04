@@ -7,6 +7,7 @@ import ReactFlow, {
   useEdgesState
 } from 'react-flow-renderer';
 import PipelineNode from './PipelineNode';
+import GroupHeaderNode from './GroupHeaderNode';
 
 // --- MOCK API SERVICE ---
 const mockFetchPipelineData = () => {
@@ -40,7 +41,11 @@ export default function App() {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(true);
 
-  const nodeTypes = useMemo(() => ({ pipelineNode: PipelineNode }), []);
+  // Register both custom nodes
+  const nodeTypes = useMemo(() => ({ 
+    pipelineNode: PipelineNode,
+    groupHeader: GroupHeaderNode
+  }), []);
 
   useEffect(() => {
     const loadData = async () => {
@@ -48,49 +53,65 @@ export default function App() {
       const data = await mockFetchPipelineData();
 
       const uniqueGroups = [...new Set(data.nodes.map(n => n.group))];
-      const columnSpacing = 280;
+      const columnSpacing = 320; // Increased spacing for wider modern cards
       const rowSpacing = 140;
       
       const groupXPositions = {};
+      const generatedNodes = [];
+
+      // 1. Create Header Nodes
       uniqueGroups.forEach((group, index) => {
-        groupXPositions[group] = index * columnSpacing;
+        const xPos = index * columnSpacing;
+        groupXPositions[group] = xPos;
+        
+        generatedNodes.push({
+          id: `header-${group}`,
+          type: 'groupHeader',
+          position: { x: xPos, y: 0 },
+          data: { label: group },
+          draggable: false,   // Lock headers in place
+          selectable: false,
+        });
       });
 
+      // 2. Create Pipeline Nodes
       const yOffsets = {};
-
-      const formattedNodes = data.nodes.map((node) => {
+      data.nodes.forEach((node) => {
         const xPos = groupXPositions[node.group];
-        const yPos = (yOffsets[node.group] || 0) * rowSpacing;
+        // Start nodes at y=80 (below the header)
+        const yPos = 80 + ((yOffsets[node.group] || 0) * rowSpacing);
         
         yOffsets[node.group] = (yOffsets[node.group] || 0) + 1;
 
-        return {
+        generatedNodes.push({
           id: node.id,
           type: 'pipelineNode',
-          position: { x: xPos, y: yPos + 50 },
+          position: { x: xPos, y: yPos },
           data: {
             title: node.title,
-            group: node.group,
             duration: node.duration,
             status: node.status
           }
-        };
+        });
       });
 
+      // 3. Format Edges
       const formattedEdges = data.edges.map((edge) => ({
         id: `e${edge.source}-${edge.target}`,
         source: edge.source,
         target: edge.target,
-        label: `${edge.duration}ms`,
+        type: 'smoothstep', // Gives clean right-angle turns
+        label: `${edge.duration} ms`,
         labelBgPadding: [8, 4],
-        labelBgBorderRadius: 4,
-        labelStyle: { fill: '#475569', fontWeight: 600, fontSize: 12 },
-        style: { stroke: '#94a3b8', strokeWidth: 2 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
+        labelBgBorderRadius: 6,
+        labelBgStyle: { fill: '#ffffff', fillOpacity: 0.8 },
+        labelStyle: { fill: '#64748b', fontWeight: 600, fontSize: 11, fontFamily: 'sans-serif' },
+        style: { stroke: '#cbd5e1', strokeWidth: 2 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#cbd5e1' },
         animated: true,
       }));
 
-      setNodes(formattedNodes);
+      setNodes(generatedNodes);
       setEdges(formattedEdges);
       setLoading(false);
     };
@@ -99,11 +120,11 @@ export default function App() {
   }, [setNodes, setEdges]);
 
   if (loading) {
-    return <div style={{ padding: '20px' }}>Loading Pipeline Data...</div>;
+    return <div style={{ padding: '20px', fontFamily: 'sans-serif', color: '#64748b' }}>Loading Pipeline Map...</div>;
   }
 
   return (
-    <div style={{ width: '100%', height: '100%', background: '#f8fafc' }}>
+    <div style={{ width: '100%', height: '100%', background: '#fafaf9' }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -111,10 +132,11 @@ export default function App() {
         onEdgesChange={onEdgesChange}
         nodeTypes={nodeTypes}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        fitViewOptions={{ padding: 0.15 }}
       >
-        <Background color="#cbd5e1" gap={16} />
-        <Controls />
+        {/* Switched to a subtle dotted background */}
+        <Background color="#cbd5e1" variant="dots" gap={20} size={1} />
+        <Controls showInteractive={false} />
       </ReactFlow>
     </div>
   );
