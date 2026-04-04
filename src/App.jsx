@@ -9,7 +9,6 @@ import ReactFlow, {
 } from 'react-flow-renderer';
 import PipelineNode from './PipelineNode';
 
-// --- MOCK API SERVICE ---
 const mockFetchPipelineData = () => {
   return new Promise((resolve) => {
     setTimeout(() => {
@@ -41,8 +40,8 @@ export default function App() {
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(true);
   
-  // New state for the details drawer
-  const [selectedNodeData, setSelectedNodeData] = useState(null);
+  // Tooltip State
+  const [tooltip, setTooltip] = useState({ show: false, data: null, x: 0, y: 0 });
 
   const nodeTypes = useMemo(() => ({ pipelineNode: PipelineNode }), []);
 
@@ -63,7 +62,6 @@ export default function App() {
       const maxNodesInAnyGroup = Math.max(...Object.values(groupCounts));
       const groupHeight = Math.max(400, (maxNodesInAnyGroup * rowSpacing) + 60);
 
-      // 1. Dark Glassy Swimlanes
       uniqueGroups.forEach((group, index) => {
         generatedNodes.push({
           id: `group-${group}`,
@@ -72,15 +70,15 @@ export default function App() {
           style: {
             width: groupWidth,
             height: groupHeight,
-            backgroundColor: 'rgba(15, 23, 42, 0.4)', // Very dark slate
-            border: '1px solid rgba(56, 189, 248, 0.1)', // Subtle blue border
+            backgroundColor: 'rgba(15, 23, 42, 0.4)',
+            border: '1px solid rgba(56, 189, 248, 0.1)',
             borderRadius: '24px',
             zIndex: -1 
           },
           data: { 
             label: (
               <div style={{
-                fontSize: '14px', fontWeight: '800', color: '#38bdf8', // Neon blue
+                fontSize: '14px', fontWeight: '800', color: '#38bdf8',
                 textTransform: 'uppercase', letterSpacing: '0.2em', paddingTop: '20px', textAlign: 'center'
               }}>
                 {group}
@@ -104,11 +102,10 @@ export default function App() {
           parentNode: `group-${node.group}`, 
           extent: 'parent',
           position: { x: xPos, y: yPos },
-          data: { ...node } // Pass all data including logs
+          data: { ...node } 
         });
       });
 
-      // Glowing Animated Edges
       const formattedEdges = data.edges.map((edge) => ({
         id: `e${edge.source}-${edge.target}`,
         source: edge.source,
@@ -118,7 +115,7 @@ export default function App() {
         labelBgBorderRadius: 20,
         labelBgStyle: { fill: '#1e293b', fillOpacity: 0.9, stroke: '#334155', strokeWidth: 1 },
         labelStyle: { fill: '#38bdf8', fontWeight: 600, fontSize: 11, letterSpacing: '1px' },
-        style: { stroke: '#38bdf8', strokeWidth: 3, opacity: 0.6, filter: 'drop-shadow(0 0 5px rgba(56, 189, 248, 0.5))' }, // Glow effect
+        style: { stroke: '#38bdf8', strokeWidth: 3, opacity: 0.6, filter: 'drop-shadow(0 0 5px rgba(56, 189, 248, 0.5))' }, 
         markerEnd: { type: MarkerType.ArrowClosed, color: '#38bdf8' },
         animated: true, 
       }));
@@ -131,13 +128,33 @@ export default function App() {
     loadData();
   }, [setNodes, setEdges]);
 
-  const onNodeClick = useCallback((event, node) => {
+  // --- TOOLTIP EVENT HANDLERS ---
+  const onNodeMouseEnter = useCallback((event, node) => {
     if (node.type === 'pipelineNode') {
-      setSelectedNodeData(node.data);
+      setTooltip({
+        show: true,
+        data: node.data,
+        x: event.clientX + 15, // Offset so the cursor doesn't cover the tooltip
+        y: event.clientY + 15
+      });
     }
   }, []);
 
-  const closeDrawer = () => setSelectedNodeData(null);
+  const onNodeMouseMove = useCallback((event, node) => {
+    if (node.type === 'pipelineNode') {
+      setTooltip((prev) => ({
+        ...prev,
+        x: event.clientX + 15,
+        y: event.clientY + 15
+      }));
+    }
+  }, []);
+
+  const onNodeMouseLeave = useCallback((event, node) => {
+    if (node.type === 'pipelineNode') {
+      setTooltip({ show: false, data: null, x: 0, y: 0 });
+    }
+  }, []);
 
   if (loading) return <div style={{ height: '100vh', background: '#020617', color: '#38bdf8', display: 'flex', justifyContent: 'center', alignItems: 'center', fontSize: '20px', fontFamily: 'sans-serif' }}>Initializing Data Core...</div>;
 
@@ -145,9 +162,9 @@ export default function App() {
     <div style={{ width: '100%', height: '100vh', background: '#020617', position: 'relative', overflow: 'hidden' }}>
       
       {/* HEADER */}
-      <div style={{ position: 'absolute', top: 20, left: 20, zIndex: 10, color: '#fff', fontFamily: 'sans-serif' }}>
+      <div style={{ position: 'absolute', top: 20, left: 20, zIndex: 10, color: '#fff', fontFamily: 'sans-serif', pointerEvents: 'none' }}>
         <h1 style={{ margin: 0, fontSize: '24px', fontWeight: '800', letterSpacing: '1px' }}>Pipeline <span style={{ color: '#38bdf8' }}>Telemetry</span></h1>
-        <p style={{ margin: 0, color: '#64748b', fontSize: '14px', marginTop: '4px' }}>Real-time execution path and latency tracking</p>
+        <p style={{ margin: 0, color: '#64748b', fontSize: '14px', marginTop: '4px' }}>Hover over nodes for real-time logs</p>
       </div>
 
       <ReactFlow
@@ -155,7 +172,10 @@ export default function App() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onNodeClick={onNodeClick}
+        // Attach Tooltip Events
+        onNodeMouseEnter={onNodeMouseEnter}
+        onNodeMouseMove={onNodeMouseMove}
+        onNodeMouseLeave={onNodeMouseLeave}
         nodeTypes={nodeTypes}
         fitView
         fitViewOptions={{ padding: 0.2 }}
@@ -163,7 +183,6 @@ export default function App() {
       >
         <Background variant="cross" gap={30} size={2} color="#1e293b" />
         <Controls style={{ background: '#1e293b', border: 'none', fill: '#fff' }} />
-        {/* ADD MINIMAP */}
         <MiniMap 
           style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '12px' }}
           nodeColor={(n) => {
@@ -175,62 +194,63 @@ export default function App() {
         />
       </ReactFlow>
 
-      {/* SLIDE-OUT DETAILS DRAWER */}
-      <div style={{
-        position: 'absolute',
-        top: 0,
-        right: selectedNodeData ? '0' : '-450px',
-        width: '400px',
-        height: '100vh',
-        background: 'rgba(15, 23, 42, 0.85)',
-        backdropFilter: 'blur(20px)',
-        borderLeft: '1px solid rgba(255,255,255,0.1)',
-        boxShadow: '-10px 0 30px rgba(0,0,0,0.5)',
-        transition: 'right 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-        zIndex: 50,
-        color: '#fff',
-        fontFamily: 'sans-serif',
-        padding: '30px',
-        boxSizing: 'border-box'
-      }}>
-        {selectedNodeData && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '20px', marginBottom: '20px' }}>
-              <h2 style={{ margin: 0 }}>{selectedNodeData.title}</h2>
-              <button onClick={closeDrawer} style={{ background: 'transparent', border: 'none', color: '#94a3b8', fontSize: '24px', cursor: 'pointer' }}>×</button>
-            </div>
-            
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '12px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>Status</div>
-              <div style={{ display: 'inline-block', background: selectedNodeData.status === 'failure' ? 'rgba(239,68,68,0.2)' : 'rgba(16,185,129,0.2)', color: selectedNodeData.status === 'failure' ? '#ef4444' : '#10b981', padding: '6px 12px', borderRadius: '4px', fontWeight: 'bold', textTransform: 'uppercase' }}>
-                {selectedNodeData.status}
-              </div>
-            </div>
+      {/* FLOATING TOOLTIP */}
+      {tooltip.show && tooltip.data && (
+        <div style={{
+          position: 'fixed',
+          top: tooltip.y,
+          left: tooltip.x,
+          zIndex: 1000,
+          pointerEvents: 'none', // Crucial: prevents the tooltip from stealing hover events from the node
+          width: '320px',
+          background: 'rgba(15, 23, 42, 0.85)',
+          backdropFilter: 'blur(16px)',
+          border: `1px solid ${tooltip.data.status === 'failure' ? 'rgba(239, 68, 68, 0.4)' : 'rgba(56, 189, 248, 0.3)'}`,
+          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.5)',
+          borderRadius: '12px',
+          padding: '16px',
+          color: '#fff',
+          fontFamily: 'sans-serif',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <h3 style={{ margin: 0, fontSize: '16px', color: '#f8fafc' }}>{tooltip.data.title}</h3>
+            <span style={{ 
+              fontSize: '10px', 
+              fontWeight: 'bold', 
+              textTransform: 'uppercase', 
+              color: tooltip.data.status === 'failure' ? '#ef4444' : '#10b981',
+              background: tooltip.data.status === 'failure' ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)',
+              padding: '2px 6px',
+              borderRadius: '4px'
+            }}>
+              {tooltip.data.status}
+            </span>
+          </div>
+          
+          <div style={{ marginBottom: '12px' }}>
+            <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px' }}>Execution Time</div>
+            <div style={{ fontSize: '18px', color: '#38bdf8', fontWeight: 'bold' }}>{tooltip.data.duration} ms</div>
+          </div>
 
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '12px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>Execution Time</div>
-              <div style={{ fontSize: '24px', color: '#38bdf8', fontWeight: 'bold' }}>{selectedNodeData.duration} ms</div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: '12px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>Live Output Logs</div>
-              <pre style={{
-                background: '#020617',
-                padding: '16px',
-                borderRadius: '8px',
-                border: '1px solid #1e293b',
-                color: '#a3e635', // Hacker green
-                fontSize: '13px',
-                whiteSpace: 'pre-wrap',
-                fontFamily: 'monospace',
-                lineHeight: '1.5'
-              }}>
-                {selectedNodeData.logs || "No logs available."}
-              </pre>
-            </div>
-          </>
-        )}
-      </div>
+          <div>
+            <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '4px' }}>Latest Logs</div>
+            <pre style={{
+              margin: 0,
+              background: '#020617',
+              padding: '10px',
+              borderRadius: '6px',
+              border: '1px solid #1e293b',
+              color: tooltip.data.status === 'failure' ? '#fca5a5' : '#a3e635', // Red logs for failure, Green for success
+              fontSize: '11px',
+              whiteSpace: 'pre-wrap',
+              fontFamily: 'monospace',
+              lineHeight: '1.4'
+            }}>
+              {tooltip.data.logs}
+            </pre>
+          </div>
+        </div>
+      )}
 
     </div>
   );
