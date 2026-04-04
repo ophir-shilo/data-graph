@@ -100,11 +100,12 @@ export default function App() {
         id: `e${edge.source}-${edge.target}`,
         source: edge.source,
         target: edge.target,
-        type: 'smoothstep', // Gives clean right-angle turns
+        // REMOVED: type: 'smoothstep' 
+        // By leaving type undefined, it defaults to a Bezier curve which naturally separates overlapping paths
         label: `${edge.duration} ms`,
         labelBgPadding: [8, 4],
         labelBgBorderRadius: 6,
-        labelBgStyle: { fill: '#ffffff', fillOpacity: 0.8 },
+        labelBgStyle: { fill: '#ffffff', fillOpacity: 0.9 }, // Increased opacity to hide lines behind text better
         labelStyle: { fill: '#64748b', fontWeight: 600, fontSize: 11, fontFamily: 'sans-serif' },
         style: { stroke: '#cbd5e1', strokeWidth: 2 },
         markerEnd: { type: MarkerType.ArrowClosed, color: '#cbd5e1' },
