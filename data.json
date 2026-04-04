@@ -1,0 +1,85 @@
+{
+    "nodes": [
+        {
+            "id": "1",
+            "title": "source1",
+            "group": "sources",
+            "duration": 100,
+            "status": "success"
+        },
+        {
+            "id": "2",
+            "title": "extract1",
+            "group": "extracts",
+            "duration": 80,
+            "status": "success"
+        },
+        {
+            "id": "3",
+            "title": "process1",
+            "group": "processes",
+            "duration": 120,
+            "status": "success"
+        },
+        {
+            "id": "4",
+            "title": "process2",
+            "group": "processes",
+            "duration": 105,
+            "status": "success"
+        },
+        {
+            "id": "5",
+            "title": "dist1",
+            "group": "distributions",
+            "duration": 20,
+            "status": "success"
+        },
+        {
+            "id": "6",
+            "title": "dist2",
+            "group": "distributions",
+            "duration": 20,
+            "status": "success"
+        },
+        {
+            "id": "7",
+            "title": "dist3",
+            "group": "distributions",
+            "duration": 20,
+            "status": "failure"
+        }
+    ],
+    "edges": [
+        {
+            "source": "1",
+            "target": "2",
+            "duration": 30
+        },
+        {
+            "source": "2",
+            "target": "3",
+            "duration": 40
+        },
+        {
+            "source": "2",
+            "target": "4",
+            "duration": 140
+        },
+        {
+            "source": "3",
+            "target": "5",
+            "duration": 20
+        },
+        {
+            "source": "4",
+            "target": "6",
+            "duration": 40
+        },
+        {
+            "source": "4",
+            "target": "7",
+            "duration": 10
+        }
+    ]
+}
