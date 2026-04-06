@@ -21,7 +21,7 @@ const mockFetchPipelineData = () => {
           { id: "2", title: "extract1", group: "extracts", duration: 80, status: "success", logs: "Parsing JSON payloads...\nValidating schema...\nSchema valid." },
           { id: "3", title: "process1", group: "processes", duration: 120, status: "success", logs: "Running transformations...\nApplying ML models...\nCompleted." },
           { id: "4", title: "process2", group: "processes", duration: 105, status: "success", logs: "Aggregating metrics...\nGrouping by user_id...\nDone." },
-          { id: "5", title: "dist1", group: "distributions", duration: 20, status: "success", logs: "Pushing to S3 bucket...\nSuccess." },
+          { id: "5", title: "dist1-temp1-from-component-to-other", group: "distributions", duration: 20, status: "success", logs: "Pushing to S3 bucket...\nSuccess." },
           { id: "6", title: "dist2", group: "distributions", duration: 20, status: "success", logs: "Updating Redis cache...\nSuccess." },
           { id: "7", title: "dist3", group: "distributions", duration: 20, status: "failure", logs: "Attempting to push to API...\nERROR: 503 Service Unavailable.\nRetrying (1/3)...\nFailed." }
         ],
