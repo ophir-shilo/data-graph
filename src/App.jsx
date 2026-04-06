@@ -10,7 +10,6 @@ import './index.css';
 const mockFetchPipelineData = () => {
   return new Promise((resolve, reject) => {
     setTimeout(() => {
-      // 20% Chance to simulate an API Failure for the Exception Page
       if (Math.random() < 0.20) {
         reject(new Error("ERR_CONNECTION_REFUSED: Telemetry cluster unreachable. Data pipeline stream lost."));
         return;
@@ -18,7 +17,6 @@ const mockFetchPipelineData = () => {
 
       resolve({
         nodes: [
-          // Added a ridiculously long title to demonstrate auto-expanding height
           { id: "1", title: "source_db_cluster_eu_west_primary_replica_sync", group: "sources", duration: 100, status: "success", logs: "Connecting to database...\nConnection established.\nExtracting 1.2M rows." },
           { id: "2", title: "extract1", group: "extracts", duration: 80, status: "success", logs: "Parsing JSON payloads...\nValidating schema...\nSchema valid." },
           { id: "3", title: "process1", group: "processes", duration: 120, status: "success", logs: "Running transformations...\nApplying ML models...\nCompleted." },
@@ -41,7 +39,6 @@ const mockFetchPipelineData = () => {
 const dagreGraph = new dagre.graphlib.Graph();
 dagreGraph.setDefaultEdgeLabel(() => ({}));
 const nodeWidth = 260;  
-// Increased nodeHeight to 180 and nodesep to 80 to give cards room to grow vertically without overlapping
 const nodeHeight = 180; 
 
 const getLayoutedElements = (nodes, edges) => {
@@ -102,32 +99,77 @@ export default function App() {
     loadData();
   }, [setNodes]);
 
-  // --- DYNAMIC EDGE & NODE HIGHLIGHTING ---
+  // --- DYNAMIC FULL-PATH HIGHLIGHTING ---
   useEffect(() => {
     if (!initialEdgesData.length) return;
 
     const isAnyHovered = !!hoveredNodeId || !!hoveredEdgeId;
     const activeNodeIds = new Set();
+    const activeEdgeIds = new Set();
 
-    // 1. Determine which nodes should be highlighted
+    // GRAPH TRAVERSAL HELPERS (Breadth-First Search)
+    const getAncestors = (startNodeId) => {
+      const visitedNodes = new Set([startNodeId]);
+      const visitedEdges = new Set();
+      let queue = [startNodeId];
+      
+      while(queue.length > 0) {
+        const current = queue.shift();
+        initialEdgesData.forEach(e => {
+          if(e.target === current) {
+            visitedEdges.add(e.id);
+            if(!visitedNodes.has(e.source)) {
+              visitedNodes.add(e.source);
+              queue.push(e.source);
+            }
+          }
+        });
+      }
+      return { nodes: visitedNodes, edges: visitedEdges };
+    };
+
+    const getDescendants = (startNodeId) => {
+      const visitedNodes = new Set([startNodeId]);
+      const visitedEdges = new Set();
+      let queue = [startNodeId];
+      
+      while(queue.length > 0) {
+        const current = queue.shift();
+        initialEdgesData.forEach(e => {
+          if(e.source === current) {
+            visitedEdges.add(e.id);
+            if(!visitedNodes.has(e.target)) {
+              visitedNodes.add(e.target);
+              queue.push(e.target);
+            }
+          }
+        });
+      }
+      return { nodes: visitedNodes, edges: visitedEdges };
+    };
+
+    // 1. Calculate the Active Path
     if (hoveredNodeId) {
-      activeNodeIds.add(hoveredNodeId);
-      // Optional: Add source/targets of hovered node to active set
-      initialEdgesData.forEach(e => {
-        if (e.source === hoveredNodeId || e.target === hoveredNodeId) {
-          activeNodeIds.add(e.source);
-          activeNodeIds.add(e.target);
-        }
-      });
+      const up = getAncestors(hoveredNodeId);
+      const down = getDescendants(hoveredNodeId);
+      up.nodes.forEach(n => activeNodeIds.add(n));
+      down.nodes.forEach(n => activeNodeIds.add(n));
+      up.edges.forEach(e => activeEdgeIds.add(e));
+      down.edges.forEach(e => activeEdgeIds.add(e));
     } else if (hoveredEdgeId) {
       const edge = initialEdgesData.find(e => e.id === hoveredEdgeId);
       if (edge) {
-        activeNodeIds.add(edge.source);
-        activeNodeIds.add(edge.target);
+        activeEdgeIds.add(edge.id);
+        const up = getAncestors(edge.source);
+        const down = getDescendants(edge.target);
+        up.nodes.forEach(n => activeNodeIds.add(n));
+        down.nodes.forEach(n => activeNodeIds.add(n));
+        up.edges.forEach(e => activeEdgeIds.add(e));
+        down.edges.forEach(e => activeEdgeIds.add(e));
       }
     }
 
-    // 2. Pass flags down to nodes
+    // 2. Pass highlight/dim flags down to nodes
     setNodes(nds => nds.map(n => ({
       ...n,
       data: {
@@ -137,15 +179,13 @@ export default function App() {
       }
     })));
 
-    // 3. Style edges
+    // 3. Style edges based on the Full Path Traversal
     const activeColor = isDark ? '#38bdf8' : '#0284c7';
     const defaultColor = isDark ? '#475569' : '#94a3b8';
     const dimColor = isDark ? '#334155' : '#cbd5e1';
 
     const updatedEdges = initialEdgesData.map((e) => {
-      const isConnectedToNode = hoveredNodeId && (e.source === hoveredNodeId || e.target === hoveredNodeId);
-      const isHoveredEdge = hoveredEdgeId === e.id;
-      const isConnected = isConnectedToNode || isHoveredEdge;
+      const isConnected = activeEdgeIds.has(e.id);
 
       const strokeColor = isConnected ? activeColor : (isAnyHovered ? dimColor : defaultColor);
       const opacity = isConnected ? 1 : (isAnyHovered ? 0.3 : 0.8);
@@ -164,7 +204,6 @@ export default function App() {
 
     setEdges(updatedEdges);
   }, [theme, hoveredNodeId, hoveredEdgeId, initialEdgesData, setEdges, setNodes, isDark]);
-
 
   // --- EVENT HANDLERS ---
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
@@ -185,7 +224,6 @@ export default function App() {
 
   const onEdgeMouseEnter = useCallback((event, edge) => setHoveredEdgeId(edge.id), []);
   const onEdgeMouseLeave = useCallback(() => setHoveredEdgeId(null), []);
-
 
   // --- UI RENDERS ---
   if (apiError) return (
@@ -236,7 +274,6 @@ export default function App() {
         />
       </ReactFlow>
 
-      {/* Floating Tooltip remains unchanged */}
       {tooltip.show && tooltip.data && (
         <div className={`floating-tooltip ${tooltip.data.status === 'failure' ? 'fail-border' : 'success-border'}`} style={{ top: tooltip.y, left: tooltip.x }}>
           <div className="tooltip-header">
